@@ -1,35 +1,10 @@
-// Find a firewall rule across ALL Azure Firewall Policies.
-// Matches a network rule containing a CIDR, or an application rule containing a URL/FQDN.
-// Run in Azure Resource Graph Explorer (use Directory scope or a management group for full coverage).
-
-let cidr = "10.10.0.0/16";      // exact CIDR string to look for
-let url  = "login.example.com"; // URL or FQDN, substring match
+let cidr = "10.10.0.0/16";
+let url = "login.example.com";
 networkresources
 | where type =~ "microsoft.network/firewallpolicies/rulecollectiongroups"
-// cheap pre-filter: only expand groups that can match
-| where tostring(properties) contains cidr or tostring(properties) contains url
-| extend policy = tostring(split(id, "/")[8]),
-         rcgName = name,
-         rcgPriority = toint(properties.priority)
-| mv-expand rc = properties.ruleCollections limit 2000
-| mv-expand rule = rc.rules limit 2000
-| extend ruleType = tostring(rule.ruleType)
-| extend quoted = strcat('"', cidr, '"')
-| extend cidrHit = ruleType =~ "NetworkRule"
-        and (tostring(rule.destinationAddresses) contains quoted
-          or tostring(rule.sourceAddresses) contains quoted)
-| extend urlHit = ruleType =~ "ApplicationRule"
-        and (tostring(rule.targetFqdns) contains url
-          or tostring(rule.targetUrls) contains url)
-| where cidrHit or urlHit
-| project subscriptionId, resourceGroup, policy, rcgName, rcgPriority,
-          collection = tostring(rc.name),
-          collectionPriority = toint(rc.priority),
-          action = tostring(rc.action.type),
-          ruleType, ruleName = tostring(rule.name),
-          srcAddr = rule.sourceAddresses,
-          dstAddr = rule.destinationAddresses,
-          dstPorts = rule.destinationPorts,
-          targetFqdns = rule.targetFqdns,
-          targetUrls = rule.targetUrls
+| extend policy = tostring(split(id, "/")[8]), rcgName = name, rcgPriority = toint(properties.priority)
+| mv-expand rc = properties.ruleCollections
+| mv-expand rule = rc.rules
+| where tostring(rule) contains cidr or tostring(rule) contains url
+| project subscriptionId, resourceGroup, policy, rcgName, rcgPriority, collection = tostring(rc.name), collectionPriority = toint(rc.priority), action = tostring(rc.action.type), ruleType = tostring(rule.ruleType), ruleName = tostring(rule.name), rule
 | order by policy asc, rcgPriority asc, collectionPriority asc

@@ -20,27 +20,25 @@ It matches:
 4. Change `cidr` and `url` to what you are looking for.
 5. Run. Each row is one matching rule with its policy, rule collection group, rule collection, priority and action.
 
-To search only one of the two, set the other `let` value to a string that cannot match, for example `"zzz-none"`.
-
 ## How it works
 
 - Rule collection groups are indexed in the `networkresources` table as `microsoft.network/firewallpolicies/rulecollectiongroups`.
-- A `contains` pre-filter on `properties` skips groups that cannot match. This keeps `mv-expand` under Resource Graph row limits.
 - `mv-expand` flattens `properties.ruleCollections`, then `rc.rules`, so each rule is one row.
-- Network rule fields checked: `sourceAddresses`, `destinationAddresses`.
-- Application rule fields checked: `targetFqdns`, `targetUrls`.
+- The filter searches the whole rule as text, so it does not depend on exact field names. It catches a CIDR in `sourceAddresses` or `destinationAddresses`, and a URL in `targetFqdns`, `targetUrls` or `destinationFqdns`.
+- The `rule` column holds the full rule. Click a row to see ports, protocols, IP groups and the rest.
 
 ## Matching behavior
 
-- **CIDR is an exact string match.** `10.10.0.0/16` will not match a rule that holds `10.0.0.0/8`, and will not falsely match `110.10.0.0/16`.
-- **URL is a substring match.** `login.example.com` also finds `*.login.example.com`.
+- **Both values are substring matches.** `10.10.0.0/16` could also match `110.10.0.0/16`. `login.example.com` also finds `*.login.example.com`.
+- A CIDR only matches if that exact string is in the rule. It will not match a rule holding a larger range like `10.0.0.0/8`.
+- To search for only one value, set the other `let` to a string that cannot match, for example `"zzz-none"`.
 
 ### Optional: range containment
 
 To ask "is this IP covered by any rule?", add after the `mv-expand` lines. Not every KQL function is supported in Resource Graph, so test it first.
 
 ```kusto
-| mv-expand d = rule.destinationAddresses limit 2000
+| mv-expand d = rule.destinationAddresses
 | where ipv4_is_in_range("10.10.5.4", tostring(d))
 ```
 
@@ -54,7 +52,7 @@ To ask "is this IP covered by any rule?", add after the `mv-expand` lines. Not e
 
 ## Status
 
-Written from the Microsoft.Network ARM schema and a published Resource Graph pattern. Not yet verified against a live tenant. Run it once without the final `where` and confirm the column names before relying on it.
+The first lines (the table and type filter) are confirmed working in a live tenant. The expansion and filter steps are being tested. An earlier version that used `mv-expand ... limit 2000` failed with a `ParserFailure`, so do not add `limit` back. If a step fails, run the query one line at a time with `| take 10` to find it.
 
 ## References
 
